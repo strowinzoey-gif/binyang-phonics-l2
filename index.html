@@ -104,6 +104,9 @@ h2.sec{font-size:1.1rem;margin-bottom:12px;display:flex;align-items:center;gap:8
   display:flex;align-items:center;justify-content:center;transition:transform .15s;
 }
 .spk:active{transform:scale(.85)}
+.wdel{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:#fee2e2;color:var(--red);font-size:.75rem;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s;line-height:1}
+.wdel:hover{background:var(--red);color:#fff;transform:scale(1.1)}
+.wdel:active{transform:scale(.9)}
 .empty{color:var(--sub);text-align:center;padding:30px 0}
 /* ===== 闪卡 ===== */
 .flash-wrap{max-width:560px;margin:0 auto}
@@ -441,6 +444,7 @@ footer{text-align:center;color:#a3a9c2;font-size:.8rem;padding:0 0 calc(26px + e
       <div class="rules">
         <b>📦 已导入词库：</b>共 <span id="importedCount">0</span> 个单词<br>
         <button class="btn red small" id="importClear" style="margin-top:8px">🗑️ 清空导入词库</button>
+      <button class="btn ghost small" id="importUndo" style="margin-top:8px;margin-left:8px;display:none">↩ 撤销上次导入</button>
       </div>
     </div>
   </section>
@@ -642,8 +646,9 @@ fillModSelect($('#quizMod'), '全部单词');
 let listMod = 0, listKw = '';
 function wordCard(i) {
   const w = WORDS[i];
-  return `<div class="wcard">
-    <div class="top"><span class="w">${esc(w.w)}</span><button class="spk" data-say="${esc(w.w)}" aria-label="发音">🔊</button></div>
+  const delBtn = i >= BUILTIN_COUNT ? `<button class="wdel" data-del="${i}" aria-label="删除单词" title="删除此单词">✕</button>` : '';
+  return `<div class="wcard" data-wi="${i}">
+    <div class="top"><span class="w">${esc(w.w)}</span>${delBtn}<button class="spk" data-say="${esc(w.w)}" aria-label="发音">🔊</button></div>
     <div class="phon">${esc(w.p)}</div>
     <div class="m"><span class="pos">${esc(w.pos)}</span>${esc(w.m)}</div>
   </div>`;
@@ -677,7 +682,26 @@ function renderList() {
 $('#searchBox').addEventListener('input', e => { listKw = e.target.value.trim(); renderList(); });
 document.body.addEventListener('click', e => {
   const b = e.target.closest('[data-say]');
-  if (b) speak(b.dataset.say);
+  if (b) { speak(b.dataset.say); return; }
+  const del = e.target.closest('[data-del]');
+  if (del) {
+    const wi = +del.dataset.del;
+    const w = WORDS[wi];
+    if (!confirm(`确定删除单词「${w.w}」吗？
+
+${w.m}
+
+此操作不可恢复。`)) return;
+    const imported = lsGet('importedWords', []);
+    const updated = imported.filter(x => x.w.toLowerCase() !== w.w.toLowerCase());
+    lsSet('importedWords', updated);
+    const undo = lsGet('undoLastImport', null);
+    if (undo) {
+      undo.words = undo.words.filter(x => x.w.toLowerCase() !== w.w.toLowerCase());
+      lsSet('undoLastImport', undo);
+    }
+    location.reload();
+  }
 });
 renderList();
 
@@ -1173,6 +1197,14 @@ $('#importDo').addEventListener('click', () => {
     alert('所有单词已存在于词库中，无需重复导入。');
     return;
   }
+  const undo = lsGet('undoLastImport', null);
+  if (undo) {
+    undo.words = [...undo.words, ...reallyNew];
+    undo.count += reallyNew.length;
+    undo.time = new Date().toLocaleString('zh-CN');
+  } else {
+    lsSet('undoLastImport', { time: new Date().toLocaleString('zh-CN'), words: reallyNew, count: reallyNew.length });
+  }
   const merged = [...existing, ...reallyNew];
   lsSet('importedWords', merged);
   location.reload();
@@ -1180,8 +1212,11 @@ $('#importDo').addEventListener('click', () => {
 
 // 清空导入
 $('#importClear').addEventListener('click', () => {
-  if (!confirm('确定清空全部导入的词汇吗？此操作不可恢复。')) return;
+  if (!confirm('确定清空全部导入的词汇吗？
+
+此操作不可恢复。')) return;
   lsSet('importedWords', []);
+  lsSet('undoLastImport', null);
   location.reload();
 });
 
@@ -1190,8 +1225,34 @@ function updateImportCount() {
   const imported = lsGet('importedWords', []);
   const el = $('#importedCount');
   if (el) el.textContent = imported.length;
+  const undo = lsGet('undoLastImport', null);
+  const undoBtn = $('#importUndo');
+  if (undoBtn) {
+    if (undo && undo.count > 0) {
+      undoBtn.style.display = 'inline-flex';
+      undoBtn.textContent = `↩ 撤销上次导入（${undo.count}词 · ${undo.time}）`;
+    } else {
+      undoBtn.style.display = 'none';
+    }
+  }
 }
 updateImportCount();
+
+$('#importUndo').addEventListener('click', () => {
+  const undo = lsGet('undoLastImport', null);
+  if (!undo || !undo.words.length) { alert('没有可撤销的导入记录。'); return; }
+  if (!confirm(`确定撤销上次导入吗？
+
+将删除 ${undo.count} 个单词（${undo.time}）
+
+此操作不可恢复。`)) return;
+  const imported = lsGet('importedWords', []);
+  const undoNames = new Set(undo.words.map(w => w.w.toLowerCase()));
+  const updated = imported.filter(w => !undoNames.has(w.w.toLowerCase()));
+  lsSet('importedWords', updated);
+  lsSet('undoLastImport', null);
+  location.reload();
+});
 
 </script>
 </body>
