@@ -441,6 +441,7 @@ footer{text-align:center;color:#a3a9c2;font-size:.8rem;padding:0 0 calc(26px + e
       <div class="rules">
         <b>📦 已导入词库：</b>共 <span id="importedCount">0</span> 个单词<br>
         <button class="btn red small" id="importClear" style="margin-top:8px">🗑️ 清空导入词库</button>
+      <div style="text-align:center;font-size:.8rem;color:#a0aec0;margin-bottom:10px" id="syncStatus">☁ 同步功能未配置</div>
       <button class="btn ghost small" id="importUndo" style="margin-top:8px;margin-left:8px;display:none">↩ 撤销上次导入</button>
       </div>
     </div>
@@ -525,6 +526,55 @@ const BUILTIN_COUNT = WORDS.length;
 // 内置词默认日期
 WORDS.forEach(w => { if (!w.date) w.date = BUILTIN_DATE; });
 
+/* ==================== GitHub 同步 ==================== */
+const GH_REPO = 'strowinzoey-gif/binyang-phonics-l2';
+const GH_FILE = 'imported-words.json';
+const GH_TOKEN = '___PLACEHOLDER___';
+
+async function ghGetFileInfo() {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${GH_REPO}/contents/${GH_FILE}`, {
+      headers: { 'Authorization': `Bearer ${GH_TOKEN}`, 'Accept': 'application/vnd.github+json' }
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+
+async function ghFetchWords() {
+  try {
+    const res = await fetch(`https://raw.githubusercontent.com/${GH_REPO}/main/${GH_FILE}`, { cache: 'no-cache' });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) return data;
+    }
+  } catch (e) {}
+  const info = await ghGetFileInfo();
+  if (info && info.content) {
+    try { return JSON.parse(atob(info.content)); } catch (e) {}
+  }
+  return [];
+}
+
+async function ghPushWords(words) {
+  if (GH_TOKEN === '___PLACEHOLDER___') return false;
+  try {
+    const info = await ghGetFileInfo();
+    const json = JSON.stringify(words, null, 2);
+    const content = btoa(unescape(encodeURIComponent(json)));
+    const body = { message: 'sync: update imported words', content: content };
+    if (info && info.sha) body.sha = info;
+    const res = await fetch(`https://api.github.com/repos/${GH_REPO}/contents/${GH_FILE}`, {
+      method: 'PUT',
+      headers: { 'Authorization': `Bearer ${GH_TOKEN}`, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    return res.ok;
+  } catch (e) { return false; }
+}
+
+function ghEnabled() { return GH_TOKEN !== '___PLACEHOLDER___'; }
+
 /* ==================== 基础 ==================== */
 const LS = 'phonics2_binyang_';
 const MOD_SIZE = 20;
@@ -568,8 +618,28 @@ function computeDateModules() {
 }
 
 // 合并本地导入词库
-(function mergeImported() {
-  const imported = lsGet('importedWords', []);
+(async function mergeImported() {
+  let imported = lsGet('importedWords', []);
+  // Try GitHub sync
+  if (ghEnabled()) {
+    try {
+      const remote = await ghFetchWords();
+      if (remote.length > 0) {
+        // Merge remote with local — remote wins
+        const localMap = new Map(imported.map(w => [w.w.toLowerCase(), w]));
+        const remoteMap = new Map(remote.map(w => [w.w.toLowerCase(), w]));
+        for (const [key, w] of remoteMap) {
+          localMap.set(key, w);
+        }
+        imported = [...localMap.values()];
+        lsSet('importedWords', imported);
+        // Push merged version back if there were differences
+        if (remote.length !== imported.length || remote.some((w, i) => w.w !== imported[i]?.w)) {
+          ghPushWords(imported).catch(() => {});
+        }
+      }
+    } catch (e) {}
+  }
   const exist = new Set(WORDS.map(w => w.w.toLowerCase()));
   const fresh = imported.filter(w => !exist.has(w.w.toLowerCase()));
   if (fresh.length) { WORDS = [...WORDS, ...fresh]; }
@@ -688,12 +758,13 @@ document.body.addEventListener('click', e => {
     const imported = lsGet('importedWords', []);
     const updated = imported.filter(x => x.w.toLowerCase() !== w.w.toLowerCase());
     lsSet('importedWords', updated);
+    ghPushWords(updated).catch(() => {});
     const undo = lsGet('undoLastImport', null);
     if (undo) {
       undo.words = undo.words.filter(x => x.w.toLowerCase() !== w.w.toLowerCase());
       lsSet('undoLastImport', undo);
     }
-    location.reload();
+    setTimeout(() => location.reload(), 600);
   }
 });
 renderList();
@@ -1200,19 +1271,23 @@ $('#importDo').addEventListener('click', () => {
   }
   const merged = [...existing, ...reallyNew];
   lsSet('importedWords', merged);
-  location.reload();
+  ghPushWords(merged).catch(() => {});
+  setTimeout(() => location.reload(), 600);
 });
 
 // 清空导入
 $('#importClear').addEventListener('click', () => {
   if (!confirm('确定清空全部导入的词汇吗？\n\n此操作不可恢复。')) return;
   lsSet('importedWords', []);
+  ghPushWords([]).catch(() => {});
   lsSet('undoLastImport', null);
-  location.reload();
+  setTimeout(() => location.reload(), 600);
 });
 
 // 更新导入计数
 function updateImportCount() {
+  const ss = $('#syncStatus');
+  if (ss) ss.textContent = ghEnabled() ? '\u2601 同步已开启（GitHub）' : '\u2601 同步功能未配置';
   const imported = lsGet('importedWords', []);
   const el = $('#importedCount');
   if (el) el.textContent = imported.length;
@@ -1237,8 +1312,9 @@ $('#importUndo').addEventListener('click', () => {
   const undoNames = new Set(undo.words.map(w => w.w.toLowerCase()));
   const updated = imported.filter(w => !undoNames.has(w.w.toLowerCase()));
   lsSet('importedWords', updated);
+  ghPushWords(updated).catch(() => {});
   lsSet('undoLastImport', null);
-  location.reload();
+  setTimeout(() => location.reload(), 600);
 });
 
 </script>
