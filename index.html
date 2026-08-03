@@ -442,6 +442,17 @@ footer{text-align:center;color:#a3a9c2;font-size:.8rem;padding:0 0 calc(26px + e
         <b>📦 已导入词库：</b>共 <span id="importedCount">0</span> 个单词<br>
         <button class="btn red small" id="importClear" style="margin-top:8px">🗑️ 清空导入词库</button>
       <div style="text-align:center;font-size:.8rem;color:#a0aec0;margin-bottom:10px" id="syncStatus">☁ 同步功能未配置</div>
+      <details style="margin-bottom:14px;font-size:.82rem;color:var(--sub)">
+        <summary style="cursor:pointer;font-weight:700;color:var(--purple-d)">⚙ 配置云端同步</summary>
+        <div style="margin-top:8px">
+          <input id="ghTokenInput" type="password" placeholder="粘贴 GitHub Token…" style="width:100%;padding:8px 12px;border:2px solid var(--line);border-radius:10px;font-size:.85rem;outline:none;margin-bottom:6px">
+          <div style="display:flex;gap:8px">
+            <button class="btn small green" id="ghTokenSave">💾 保存</button>
+            <button class="btn small ghost" id="ghTokenClear">清除</button>
+          </div>
+          <p style="font-size:.75rem;color:#a0aec0;margin-top:6px">Token 仅存本浏览器，不提交到源码。多设备需各自配置。</p>
+        </div>
+      </details>
       <button class="btn ghost small" id="importUndo" style="margin-top:8px;margin-left:8px;display:none">↩ 撤销上次导入</button>
       </div>
     </div>
@@ -529,7 +540,10 @@ WORDS.forEach(w => { if (!w.date) w.date = BUILTIN_DATE; });
 /* ==================== GitHub 同步 ==================== */
 const GH_REPO = 'strowinzoey-gif/binyang-phonics-l2';
 const GH_FILE = 'imported-words.json';
-const GH_TOKEN = '___PLACEHOLDER___';
+const GH_TOKEN = (() => {
+  try { return localStorage.getItem('phonics2_binyang_gh_token') || '___PLACEHOLDER___'; }
+  catch (e) { return '___PLACEHOLDER___'; }
+})();
 
 async function ghGetFileInfo() {
   try {
@@ -1283,6 +1297,25 @@ $('#importClear').addEventListener('click', () => {
   lsSet('undoLastImport', null);
   setTimeout(() => location.reload(), 600);
 });
+
+// Token 配置
+$('#ghTokenSave').addEventListener('click', () => {
+  const v = $('#ghTokenInput').value.trim();
+  if (!v) { alert('请粘贴 GitHub Token'); return; }
+  localStorage.setItem('phonics2_binyang_gh_token', v);
+  alert('Token 已保存！刷新页面后生效。');
+  location.reload();
+});
+$('#ghTokenClear').addEventListener('click', () => {
+  if (!confirm('确定清除已保存的 Token？清除后将无法云端同步。')) return;
+  localStorage.removeItem('phonics2_binyang_gh_token');
+  alert('Token 已清除。');
+  location.reload();
+});
+(function() {
+  const saved = localStorage.getItem('phonics2_binyang_gh_token');
+  if (saved) { const el = $('#ghTokenInput'); if (el) el.value = saved; }
+})();
 
 // 更新导入计数
 function updateImportCount() {
