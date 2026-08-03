@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#667eea">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>拼读规则词汇 · 第2次课 彬洋</title>
+<title>拼读规则词汇 · 彬洋</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{
@@ -302,7 +302,7 @@ footer{text-align:center;color:#a3a9c2;font-size:.8rem;padding:0 0 calc(26px + e
 
 <header>
   <h1>🐟 拼读规则词汇学习</h1>
-  <div class="sub" id="headSub">第2次课 · 彬洋 · 4条拼读规则</div>
+  <div class="sub" id="headSub">彬洋 · 拼读规则词汇学习</div>
 </header>
 
 <nav class="tabs" id="tabs">
@@ -459,7 +459,7 @@ footer{text-align:center;color:#a3a9c2;font-size:.8rem;padding:0 0 calc(26px + e
   </section>
 </main>
 
-<footer>彬洋 · 2026 暑假 · 第2次课拼读词汇 · 共 <span id="footN"></span> 个单词</footer>
+<footer>彬洋 · 2026 暑假 · 拼读词汇 · 共 <span id="footN"></span> 个单词</footer>
 
 <script>
 /* ==================== 词库 ==================== */
@@ -657,14 +657,30 @@ function computeDateModules() {
   const exist = new Set(WORDS.map(w => w.w.toLowerCase()));
   const fresh = imported.filter(w => !exist.has(w.w.toLowerCase()));
   if (fresh.length) { WORDS = [...WORDS, ...fresh]; }
-})();
+})().then(() => {
+  refreshAllCounts();
+  // Refresh all UI that depends on WORDS
+  $$('#modChips button').forEach(x => x.classList.toggle('on', x.dataset.m === '0'));
+  renderList();
+  fillModSelect($('#flashMod'), '全部单词');
+  fillModSelect($('#gameMod'), '全部单词（随机抽取）');
+  fillModSelect($('#quizMod'), '全部单词');
+  flashInit();
+  updateImportCount();
+});
 
-let DATE_MODS = computeDateModules();
-let MOD_N = DATE_MODS.length;
+let DATE_MODS = [];
+let MOD_N = 0;
 
 function updateModules() {
   DATE_MODS = computeDateModules();
   MOD_N = DATE_MODS.length;
+}
+
+function refreshAllCounts() {
+  updateModules();
+  $('#headSub').textContent = `彬洋 · 共 ${WORDS.length} 个单词 · ${MOD_N} 个模块`;
+  $('#footN').textContent = WORDS.length;
 }
 
 const modIdxs = m => {
@@ -677,9 +693,6 @@ const modLabel = m => {
   return mod ? mod.label : '模块 ' + m;
 };
 const shortM = m => m.split(/[；;，,（([]]/)[0].trim() || m;
-
-$('#headSub').textContent = `第2次课 · 彬洋 · 共 ${WORDS.length} 个单词 · ${MOD_N} 个模块`;
-$('#footN').textContent = WORDS.length;
 
 /* ==================== 发音 ==================== */
 let voice = null;
@@ -719,9 +732,6 @@ function fillModSelect(sel, allLabel) {
   for (let m = 1; m <= MOD_N; m++) h += `<option value="${m}">${modLabel(m)}</option>`;
   sel.innerHTML = h;
 }
-fillModSelect($('#flashMod'), '全部单词');
-fillModSelect($('#gameMod'), '全部单词（随机抽取）');
-fillModSelect($('#quizMod'), '全部单词');
 
 /* ==================== 1. 全部单词 ==================== */
 let listMod = 0, listKw = '';
@@ -781,7 +791,6 @@ document.body.addEventListener('click', e => {
     setTimeout(() => location.reload(), 600);
   }
 });
-renderList();
 
 /* ==================== 2. 闪卡背单词 ==================== */
 const flash = { deck: [], i: 0, known: 0, unknown: 0, unknownIdxs: [] };
@@ -863,7 +872,6 @@ $('#flashAuto').addEventListener('click', () => {
   lsSet('flashAuto', flashAutoOn);
   $('#flashAuto').textContent = `🔊 自动发音：${flashAutoOn ? '开' : '关'}`;
 });
-flashInit();
 
 /* ==================== 3. 翻翻乐游戏 ==================== */
 const game = { pairs: 6, cards: [], open: [], matched: 0, moves: 0, lock: false, timer: null, sec: 0, started: false };
